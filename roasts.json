@@ -1,0 +1,72 @@
+{
+  "mild": {
+    "wrong_number": [
+      "{user}, you had one job. The answer was {expected}. You gave us {got}. 😭",
+      "{user} just fumbled the easiest part of counting. Expected {expected}, got {got}.",
+      "And there goes the streak. {user} said {got} when we needed {expected}.",
+      "{user}, the numbers aren't even complicated. Expected {expected}. Got {got}."
+    ],
+    "same_user": [
+      "{user}, {got} was correct, but you already had the last turn. Let someone else play.",
+      "{user} really tried taking two turns in a row. Nice attempt. 😭",
+      "{user}, correct number, wrong turn. You can't count twice in a row."
+    ]
+  },
+
+  "savage": {
+    "wrong_number": [
+      "{user} has officially lost a fight against the number {expected}. Somehow {got} looked better.",
+      "{user}, your confidence is impressive considering how catastrophically wrong {got} was.",
+      "We needed {expected}. {user} submitted {got}. Bro is counting with experimental mathematics.",
+      "{user} just deleted the entire streak with one unbelievably stupid number.",
+      "Imagine reaching {expected} and thinking, 'Nah, let me say {got} instead.' — {user}",
+      "{user} has the mathematical instincts of a broken calculator.",
+      "The streak was going beautifully until {user} decided to become an innovator.",
+      "{user} didn't miscount. They invented a completely different reality where {got} comes after {expected}."
+    ],
+    "same_user": [
+      "{user} really said 'my turn again' like the rules were a suggestion.",
+      "{user}, the number was right. Your brain apparently forgot the part about TAKING TURNS.",
+      "Congratulations {user}, you managed to be mathematically correct and still completely screw it up.",
+      "{user} saw the previous turn and thought, 'Yeah, I'll take that one too.' Absolute goblin behavior.",
+      "Bro didn't fail the number. Bro failed the concept of SHARING.",
+      "{user} is so desperate to be the main character they counted twice in a row.",
+      "The number was correct. The decision to send it was absolutely criminal, {user}."
+    ]
+  },
+
+  "unhinged": {
+    "wrong_number": [
+      "🚨 {user} HAS BEEN BANNED FROM MATHEMATICS. Expected {expected}. Got {got}.",
+      "{user} just looked at {expected}, rejected reality, and typed {got}. SEEK HELP.",
+      "WHO GAVE {user} ACCESS TO NUMBERS?! The answer was {expected}. THE DAMAGE IS DONE.",
+      "{user} has successfully weaponized stupidity. {expected} → {got}. Absolutely catastrophic.",
+      "I have seen enough. Take the calculator away from {user} before they invent another number.",
+      "{user} didn't break the streak. They EXECUTED it.",
+      "This wasn't a mistake. This was a full-scale numerical terrorist attack by {user}.",
+      "{user} just hit the reset button on everyone's happiness.",
+      "The streak had dreams. {user} had other plans.",
+      "{user} has achieved something incredible: being wrong with COMPLETE confidence.",
+      "Mathematicians worldwide are currently investigating whatever the hell {user} just typed.",
+      "{user} has been formally declared an ENEMY OF THE COUNTING COMMUNITY.",
+      "Expected {expected}. Got {got}. {user}, explain yourself before the council.",
+      "{user} just committed first-degree murder on a perfectly healthy streak."
+    ],
+    "same_user": [
+      "{user} REALLY COUNTED TWICE. BRO THINKS THIS IS A SOLO GAME.",
+      "🚨 MAIN CHARACTER SYNDROME DETECTED 🚨 {user} refused to let anyone else have a turn.",
+      "{user} saw the previous count and said 'fuck teamwork.'",
+      "THE NUMBER WAS CORRECT. THE USER WAS NOT. {user}, LEARN TO TAKE TURNS.",
+      "{user} just violated the Geneva Convention of Counting: TAKING TWO TURNS.",
+      "Someone explain to {user} that this is a group activity, not their personal TED Talk.",
+      "{user} got the answer right and STILL managed to throw the entire game. Legendary stupidity.",
+      "Bro really thought the counting bot was going to let him combo two numbers. 💀",
+      "{user} has been charged with attempted monopoly of the counting sequence.",
+      "THE STREAK DIDN'T DIE FROM A WRONG NUMBER. IT DIED BECAUSE {user} GOT GREEDY.",
+      "{user} just activated 1vEveryone mode in a cooperative counting game.",
+      "Congratulations {user}. You have achieved the rare feat of failing while being correct.",
+      "{user} really said 'I'll do it myself' and immediately sent the whole lobby back to zero.",
+      "The number was {got}. You were correct. Unfortunately, {user}, YOU ALREADY HAD YOUR TURN."
+    ]
+  }
+}
