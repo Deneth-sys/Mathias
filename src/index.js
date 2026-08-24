@@ -1,5 +1,7 @@
 require('dotenv').config();
 
+const express = require('express');
+
 const {
     Client,
     GatewayIntentBits,
@@ -9,6 +11,12 @@ const {
 const {
     processCountingMessage
 } = require('./counting');
+
+const {
+    testDatabaseConnection,
+    initializeDatabase,
+    closeDatabase
+} = require('./database');
 
 const setchannel =
     require('./commands/setchannel');
@@ -28,9 +36,9 @@ const leaderboard =
 const stats =
     require('./commands/stats');
 
-const {
-    closeDatabase
-} = require('./database');
+// ==========================================
+// COMMAND HANDLERS
+// ==========================================
 
 const commandHandlers = {
     setchannel,
@@ -40,6 +48,38 @@ const commandHandlers = {
     leaderboard,
     stats
 };
+
+// ==========================================
+// EXPRESS HEALTH SERVER
+// ==========================================
+
+const app = express();
+
+const PORT = Number(process.env.PORT) || 3000;
+
+app.get('/', (req, res) => {
+    res.status(200).send(
+        '✅ Mathias Counting Bot is online.'
+    );
+});
+
+app.get('/health', (req, res) => {
+    res.status(200).json({
+        status: 'online',
+        service: 'counting-bot',
+        database: 'supabase-postgresql'
+    });
+});
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+        `🌐 Health server listening on port ${PORT}`
+    );
+});
+
+// ==========================================
+// DISCORD CLIENT
+// ==========================================
 
 const client = new Client({
     intents: [
@@ -57,104 +97,133 @@ const client = new Client({
 // ==========================================
 
 client.once('ready', (readyClient) => {
+    console.log('');
     console.log('========================================');
     console.log('🚀 COUNTING BOT ONLINE');
     console.log('========================================');
-    console.log(`Bot: ${readyClient.user.tag}`);
-    console.log(`Bot ID: ${readyClient.user.id}`);
-    console.log(`Servers: ${readyClient.guilds.cache.size}`);
-    console.log('Database: SQLite');
+    console.log(
+        `🤖 Bot: ${readyClient.user.tag}`
+    );
+    console.log(
+        `🆔 Bot ID: ${readyClient.user.id}`
+    );
+    console.log(
+        `🌐 Servers: ${readyClient.guilds.cache.size}`
+    );
+    console.log(
+        '💾 Database: Supabase PostgreSQL'
+    );
+    console.log(
+        `🌐 Health Server: port ${PORT}`
+    );
     console.log('========================================');
+    console.log('');
 });
 
 // ==========================================
 // SLASH COMMANDS
 // ==========================================
 
-client.on('interactionCreate', async (interaction) => {
-    if (!interaction.isChatInputCommand()) {
-        return;
-    }
+client.on(
+    'interactionCreate',
+    async (interaction) => {
+        if (!interaction.isChatInputCommand()) {
+            return;
+        }
 
-    const command =
-        commandHandlers[interaction.commandName];
+        const command =
+            commandHandlers[
+                interaction.commandName
+            ];
 
-    if (!command) {
-        console.warn(
-            `⚠️ Unknown command: /${interaction.commandName}`
-        );
+        if (!command) {
+            console.warn(
+                `⚠️ Unknown command: /${interaction.commandName}`
+            );
 
-        return;
-    }
-
-    try {
-        await command.execute(interaction);
-    } catch (error) {
-        console.error(
-            `❌ Error executing /${interaction.commandName}:`,
-            error
-        );
-
-        const response = {
-            content:
-                '❌ Something went wrong while executing that command.',
-            ephemeral: true
-        };
+            return;
+        }
 
         try {
-            if (
-                interaction.replied ||
-                interaction.deferred
-            ) {
-                await interaction.followUp(response);
-            } else {
-                await interaction.reply(response);
-            }
-        } catch (replyError) {
+            await command.execute(interaction);
+        } catch (error) {
             console.error(
-                '❌ Could not send error response:',
-                replyError
+                `❌ Error executing /${interaction.commandName}:`,
+                error
             );
+
+            const response = {
+                content:
+                    '❌ Something went wrong while executing that command.',
+                ephemeral: true
+            };
+
+            try {
+                if (
+                    interaction.replied ||
+                    interaction.deferred
+                ) {
+                    await interaction.followUp(
+                        response
+                    );
+                } else {
+                    await interaction.reply(
+                        response
+                    );
+                }
+            } catch (replyError) {
+                console.error(
+                    '❌ Could not send command error response:',
+                    replyError
+                );
+            }
         }
     }
-});
+);
 
 // ==========================================
 // COUNTING MESSAGES
 // ==========================================
 
-client.on('messageCreate', async (message) => {
-    try {
-        await processCountingMessage(message);
-    } catch (error) {
+client.on(
+    'messageCreate',
+    async (message) => {
+        try {
+            await processCountingMessage(
+                message
+            );
+        } catch (error) {
+            console.error(
+                '❌ Counting message error:',
+                error
+            );
+        }
+    }
+);
+
+// ==========================================
+// DISCORD ERRORS
+// ==========================================
+
+client.on(
+    'error',
+    (error) => {
         console.error(
-            '❌ Counting message error:',
+            '❌ Discord client error:',
             error
         );
     }
-});
+);
 
-// ==========================================
-// DISCORD CLIENT ERROR
-// ==========================================
-
-client.on('error', (error) => {
-    console.error(
-        '❌ Discord client error:',
-        error
-    );
-});
-
-// ==========================================
-// WARNINGS
-// ==========================================
-
-client.on('warn', (warning) => {
-    console.warn(
-        '⚠️ Discord warning:',
-        warning
-    );
-});
+client.on(
+    'warn',
+    (warning) => {
+        console.warn(
+            '⚠️ Discord warning:',
+            warning
+        );
+    }
+);
 
 // ==========================================
 // GRACEFUL SHUTDOWN
@@ -169,13 +238,17 @@ async function shutdown(signal) {
 
     shuttingDown = true;
 
+    console.log('');
     console.log(
-        `\n🛑 Received ${signal}. Shutting down...`
+        `🛑 Received ${signal}. Shutting down...`
     );
 
     try {
-        closeDatabase();
-        console.log('✅ Database closed.');
+        await closeDatabase();
+
+        console.log(
+            '✅ Database closed.'
+        );
     } catch (error) {
         console.error(
             '❌ Failed to close database:',
@@ -185,15 +258,39 @@ async function shutdown(signal) {
 
     try {
         client.destroy();
-        console.log('✅ Discord client disconnected.');
+
+        console.log(
+            '✅ Discord client disconnected.'
+        );
     } catch (error) {
         console.error(
-            '❌ Failed to disconnect Discord client:',
+            '❌ Failed to disconnect Discord:',
             error
         );
     }
 
-    process.exit(0);
+    try {
+        server.close(() => {
+            console.log(
+                '✅ Health server stopped.'
+            );
+
+            process.exit(0);
+        });
+
+        // Prevent hanging forever while waiting for
+        // the HTTP server to close.
+        setTimeout(() => {
+            process.exit(0);
+        }, 5000);
+    } catch (error) {
+        console.error(
+            '❌ Failed to stop health server:',
+            error
+        );
+
+        process.exit(0);
+    }
 }
 
 process.on(
@@ -207,7 +304,7 @@ process.on(
 );
 
 // ==========================================
-// UNHANDLED ERRORS
+// PROCESS ERRORS
 // ==========================================
 
 process.on(
@@ -231,12 +328,12 @@ process.on(
 );
 
 // ==========================================
-// ENVIRONMENT CHECK
+// ENVIRONMENT VALIDATION
 // ==========================================
 
 if (!process.env.DISCORD_TOKEN) {
     console.error(
-        '❌ DISCORD_TOKEN is missing from environment variables.'
+        '❌ DISCORD_TOKEN is missing.'
     );
 
     process.exit(1);
@@ -244,18 +341,49 @@ if (!process.env.DISCORD_TOKEN) {
 
 if (!process.env.CLIENT_ID) {
     console.error(
-        '❌ CLIENT_ID is missing from environment variables.'
+        '❌ CLIENT_ID is missing.'
+    );
+
+    process.exit(1);
+}
+
+if (!process.env.DATABASE_URL) {
+    console.error(
+        '❌ DATABASE_URL is missing.'
     );
 
     process.exit(1);
 }
 
 // ==========================================
-// LOGIN
+// START APPLICATION
 // ==========================================
 
-console.log('🔄 Connecting to Discord...');
+async function startBot() {
+    try {
+        console.log(
+            '🔄 Connecting to Supabase PostgreSQL...'
+        );
 
-client.login(
-    process.env.DISCORD_TOKEN
-);
+        await testDatabaseConnection();
+
+        await initializeDatabase();
+
+        console.log(
+            '🔄 Connecting to Discord...'
+        );
+
+        await client.login(
+            process.env.DISCORD_TOKEN
+        );
+    } catch (error) {
+        console.error(
+            '❌ Failed to start bot:',
+            error
+        );
+
+        process.exit(1);
+    }
+}
+
+startBot();

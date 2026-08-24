@@ -8,21 +8,16 @@ const {
 const { getRoast } = require('./roasts');
 const { getMilestone } = require('./milestones');
 
-// Prevent the same Discord message from being processed twice
-// within this Node.js process.
+// Prevent the same Discord message from being
+// processed twice in this Node.js process.
 const processedMessages = new Set();
 
 /**
  * Parse a message as a whole number.
- *
- * Returns:
- * - number if valid
- * - null if invalid
  */
 function parseNumber(content) {
     const trimmed = content.trim();
 
-    // Only accept whole integers.
     if (!/^-?\d+$/.test(trimmed)) {
         return null;
     }
@@ -34,6 +29,7 @@ function parseNumber(content) {
  * Process a counting message.
  */
 async function processCountingMessage(message) {
+
     // ==========================================
     // DUPLICATE MESSAGE PROTECTION
     // ==========================================
@@ -47,7 +43,6 @@ async function processCountingMessage(message) {
 
     processedMessages.add(message.id);
 
-    // Prevent this Set from growing forever.
     setTimeout(() => {
         processedMessages.delete(message.id);
     }, 60 * 1000);
@@ -56,14 +51,12 @@ async function processCountingMessage(message) {
     // BASIC FILTERS
     // ==========================================
 
-    // Ignore DMs
     if (!message.guild) {
         return {
             handled: false
         };
     }
 
-    // Ignore bot messages
     if (message.author.bot) {
         return {
             handled: false
@@ -72,18 +65,26 @@ async function processCountingMessage(message) {
 
     const guildId = message.guild.id;
 
-    // Get the guild configuration
-    const guildData = getGuild(guildId);
+    // IMPORTANT:
+    // getGuild() is now asynchronous.
+    const guildData = await getGuild(guildId);
 
-    // Counting channel hasn't been configured
+    if (!guildData) {
+        return {
+            handled: false
+        };
+    }
+
     if (!guildData.channel_id) {
         return {
             handled: false
         };
     }
 
-    // Ignore messages outside the configured counting channel
-    if (message.channel.id !== guildData.channel_id) {
+    if (
+        message.channel.id !==
+        guildData.channel_id
+    ) {
         return {
             handled: false
         };
@@ -93,35 +94,27 @@ async function processCountingMessage(message) {
     // PARSE NUMBER
     // ==========================================
 
-    const number = parseNumber(message.content);
+    const number = parseNumber(
+        message.content
+    );
 
-    // Ignore non-numeric messages
     if (number === null) {
         return {
             handled: false
         };
     }
 
-    const expected = guildData.current_count + 1;
+    const expected =
+        guildData.current_count + 1;
 
     // ==========================================
-    // SAME USER TWICE IN A ROW
-    // ==========================================
-    //
-    // This is checked before the number itself.
-    //
-    // Example:
-    // User A -> 1 ✅
-    // User B -> 2 ✅
-    // User B -> 3 ❌
-    //
-    // 3 is the correct number.
-    // The failure is that User B counted twice.
+    // SAME USER TWICE
     // ==========================================
 
     if (
         guildData.last_user_id &&
-        guildData.last_user_id === message.author.id
+        guildData.last_user_id ===
+            message.author.id
     ) {
         await handleFailure({
             message,
@@ -162,22 +155,27 @@ async function processCountingMessage(message) {
     // VALID COUNT
     // ==========================================
 
-    const newCount = guildData.current_count + 1;
+    const newCount =
+        guildData.current_count + 1;
 
-    const newHighScore = Math.max(
-        guildData.high_score,
-        newCount
+    const newHighScore =
+        Math.max(
+            guildData.high_score,
+            newCount
+        );
+
+    // IMPORTANT:
+    // updateGuild() is now asynchronous.
+    await updateGuild(
+        guildId,
+        {
+            current_count: newCount,
+            last_user_id: message.author.id,
+            high_score: newHighScore
+        }
     );
 
-    // Update guild state
-    updateGuild(guildId, {
-        current_count: newCount,
-        last_user_id: message.author.id,
-        high_score: newHighScore
-    });
-
-    // Update user's correct count
-    incrementCorrectCounts(
+    await incrementCorrectCounts(
         message.author.id,
         guildId
     );
@@ -196,16 +194,15 @@ async function processCountingMessage(message) {
     }
 
     // ==========================================
-    // MILESTONE CELEBRATION
+    // MILESTONE
     // ==========================================
 
-    const milestone = getMilestone(newCount);
+    const milestone =
+        getMilestone(newCount);
 
     if (milestone) {
-        // --------------------------------------
-        // SEND MILESTONE MESSAGE
-        // --------------------------------------
 
+        // Send celebration
         try {
             await message.channel.send(
                 milestone.message
@@ -214,22 +211,16 @@ async function processCountingMessage(message) {
             console.log(
                 `[MILESTONE MESSAGE] ` +
                 `Guild=${guildId} | ` +
-                `Count=${newCount} | ` +
-                `Message sent successfully`
+                `Count=${newCount}`
             );
         } catch (error) {
             console.error(
-                `[MILESTONE MESSAGE ERROR] ` +
-                `Guild=${guildId} | ` +
-                `Count=${newCount}`,
+                '[MILESTONE MESSAGE ERROR]',
                 error
             );
         }
 
-        // --------------------------------------
-        // ADD MILESTONE REACTION
-        // --------------------------------------
-
+        // Add milestone reaction
         try {
             await message.react(
                 milestone.emoji
@@ -243,10 +234,7 @@ async function processCountingMessage(message) {
             );
         } catch (error) {
             console.error(
-                `[MILESTONE REACTION ERROR] ` +
-                `Guild=${guildId} | ` +
-                `Count=${newCount} | ` +
-                `Emoji=${milestone.emoji}`,
+                '[MILESTONE REACTION ERROR]',
                 error
             );
         }
@@ -276,10 +264,6 @@ async function processCountingMessage(message) {
 
 /**
  * Handle an invalid count.
- *
- * Reasons:
- * - wrong_number
- * - same_user
  */
 async function handleFailure({
     message,
@@ -290,14 +274,14 @@ async function handleFailure({
 }) {
     const guildId = message.guild.id;
 
-    // Save the count reached before reset
-    const failedAtCount = guildData.current_count;
+    const failedAtCount =
+        guildData.current_count;
 
     // ==========================================
     // RECORD FAILURE
     // ==========================================
 
-    incrementFails(
+    await incrementFails(
         message.author.id,
         guildId
     );
@@ -306,23 +290,27 @@ async function handleFailure({
     // UPDATE HIGH SCORE
     // ==========================================
 
-    const newHighScore = Math.max(
-        guildData.high_score,
-        failedAtCount
+    const newHighScore =
+        Math.max(
+            guildData.high_score,
+            failedAtCount
+        );
+
+    // ==========================================
+    // RESET
+    // ==========================================
+
+    await updateGuild(
+        guildId,
+        {
+            current_count: 0,
+            last_user_id: null,
+            high_score: newHighScore
+        }
     );
 
     // ==========================================
-    // RESET GAME
-    // ==========================================
-
-    updateGuild(guildId, {
-        current_count: 0,
-        last_user_id: null,
-        high_score: newHighScore
-    });
-
-    // ==========================================
-    // FAILURE REACTION
+    // ❌ REACTION
     // ==========================================
 
     try {
@@ -335,7 +323,7 @@ async function handleFailure({
     }
 
     // ==========================================
-    // GENERATE ROAST
+    // ROAST
     // ==========================================
 
     let roast;
@@ -357,8 +345,9 @@ async function handleFailure({
             error
         );
 
-        // Fallback roast
-        if (reason === 'same_user') {
+        if (
+            reason === 'same_user'
+        ) {
             roast =
                 `${message.author}, ${got} was correct, ` +
                 `but you cannot count twice in a row! ` +
@@ -376,7 +365,9 @@ async function handleFailure({
     // ==========================================
 
     try {
-        await message.channel.send(roast);
+        await message.channel.send(
+            roast
+        );
     } catch (error) {
         console.error(
             '❌ Could not send roast:',
@@ -385,7 +376,7 @@ async function handleFailure({
     }
 
     // ==========================================
-    // FAILURE LOG
+    // LOG
     // ==========================================
 
     console.log(

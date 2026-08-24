@@ -1,54 +1,125 @@
-const Database = require('better-sqlite3');
-const fs = require('fs');
-const path = require('path');
+require('dotenv').config();
 
-// Make sure the data directory exists
-const dataDirectory = path.join(__dirname, '..', 'data');
+const { Pool } = require('pg');
 
-if (!fs.existsSync(dataDirectory)) {
-    fs.mkdirSync(dataDirectory, { recursive: true });
+if (!process.env.DATABASE_URL) {
+    console.error(
+        '❌ DATABASE_URL is missing from your environment variables.'
+    );
+
+    process.exit(1);
 }
 
-// Open SQLite database
-const db = new Database(
-    path.join(dataDirectory, 'bot.db')
-);
+// ==========================================
+// POSTGRESQL CONNECTION POOL
+// ==========================================
 
-// Improve SQLite performance
-db.pragma('journal_mode = WAL');
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
 
-// Create tables
-db.exec(`
-    CREATE TABLE IF NOT EXISTS guilds (
-        guild_id TEXT PRIMARY KEY,
-        channel_id TEXT,
-        current_count INTEGER NOT NULL DEFAULT 0,
-        last_user_id TEXT,
-        high_score INTEGER NOT NULL DEFAULT 0,
-        roast_level TEXT NOT NULL DEFAULT 'mild'
-    );
+    // Supabase requires SSL for external connections.
+    ssl: {
+        rejectUnauthorized: false
+    },
 
-    CREATE TABLE IF NOT EXISTS users (
-        user_id TEXT NOT NULL,
-        guild_id TEXT NOT NULL,
-        correct_counts INTEGER NOT NULL DEFAULT 0,
-        fails INTEGER NOT NULL DEFAULT 0,
+    // Small pool is enough for this Discord bot.
+    max: 5,
 
-        PRIMARY KEY (user_id, guild_id),
+    idleTimeoutMillis: 30000,
 
-        FOREIGN KEY (guild_id)
-            REFERENCES guilds(guild_id)
-            ON DELETE CASCADE
-    );
-`);
+    connectionTimeoutMillis: 10000
+});
 
-// -----------------------------
-// Guild functions
-// -----------------------------
+// ==========================================
+// TEST DATABASE CONNECTION
+// ==========================================
 
-function createGuild(guildId) {
-    const statement = db.prepare(`
-        INSERT OR IGNORE INTO guilds (
+async function testDatabaseConnection() {
+    const client = await pool.connect();
+
+    try {
+        await client.query('SELECT NOW()');
+
+        console.log(
+            '✅ Connected to Supabase PostgreSQL.'
+        );
+    } finally {
+        client.release();
+    }
+}
+
+// ==========================================
+// INITIALIZE DATABASE
+// ==========================================
+
+async function initializeDatabase() {
+    const client = await pool.connect();
+
+    try {
+        await client.query('BEGIN');
+
+        // --------------------------------------
+        // GUILDS TABLE
+        // --------------------------------------
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS guilds (
+                guild_id TEXT PRIMARY KEY,
+                channel_id TEXT,
+                current_count INTEGER NOT NULL DEFAULT 0,
+                last_user_id TEXT,
+                high_score INTEGER NOT NULL DEFAULT 0,
+                roast_level TEXT NOT NULL DEFAULT 'mild'
+            );
+        `);
+
+        // --------------------------------------
+        // USERS TABLE
+        // --------------------------------------
+
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS users (
+                user_id TEXT NOT NULL,
+                guild_id TEXT NOT NULL,
+                correct_counts INTEGER NOT NULL DEFAULT 0,
+                fails INTEGER NOT NULL DEFAULT 0,
+
+                PRIMARY KEY (user_id, guild_id),
+
+                CONSTRAINT fk_users_guild
+                    FOREIGN KEY (guild_id)
+                    REFERENCES guilds(guild_id)
+                    ON DELETE CASCADE
+            );
+        `);
+
+        await client.query('COMMIT');
+
+        console.log(
+            '✅ Database tables initialized.'
+        );
+    } catch (error) {
+        await client.query('ROLLBACK');
+
+        console.error(
+            '❌ Failed to initialize database:',
+            error
+        );
+
+        throw error;
+    } finally {
+        client.release();
+    }
+}
+
+// ==========================================
+// GUILD FUNCTIONS
+// ==========================================
+
+async function createGuild(guildId) {
+    await pool.query(
+        `
+        INSERT INTO guilds (
             guild_id,
             channel_id,
             current_count,
@@ -56,23 +127,41 @@ function createGuild(guildId) {
             high_score,
             roast_level
         )
-        VALUES (?, NULL, 0, NULL, 0, 'mild')
-    `);
-
-    statement.run(guildId);
+        VALUES ($1, NULL, 0, NULL, 0, 'mild')
+        ON CONFLICT (guild_id)
+        DO NOTHING;
+        `,
+        [guildId]
+    );
 }
 
-function getGuild(guildId) {
-    createGuild(guildId);
+async function getGuild(guildId) {
+    await createGuild(guildId);
 
-    return db.prepare(`
-        SELECT *
+    const result = await pool.query(
+        `
+        SELECT
+            guild_id,
+            channel_id,
+            current_count,
+            last_user_id,
+            high_score,
+            roast_level
         FROM guilds
-        WHERE guild_id = ?
-    `).get(guildId);
+        WHERE guild_id = $1;
+        `,
+        [guildId]
+    );
+
+    return result.rows[0];
 }
 
-function updateGuild(guildId, updates) {
+async function updateGuild(
+    guildId,
+    updates
+) {
+    await createGuild(guildId);
+
     const allowedFields = [
         'channel_id',
         'current_count',
@@ -81,128 +170,209 @@ function updateGuild(guildId, updates) {
         'roast_level'
     ];
 
-    const fields = Object.keys(updates).filter(
-        field => allowedFields.includes(field)
-    );
+    const fields = Object.keys(updates)
+        .filter(field =>
+            allowedFields.includes(field)
+        );
 
     if (fields.length === 0) {
         return;
     }
 
-    createGuild(guildId);
+    const values = [];
+    const assignments = [];
 
-    const setClause = fields
-        .map(field => `${field} = ?`)
-        .join(', ');
+    fields.forEach((field, index) => {
+        assignments.push(
+            `${field} = $${index + 1}`
+        );
 
-    const values = fields.map(
-        field => updates[field]
-    );
+        values.push(updates[field]);
+    });
 
     values.push(guildId);
 
-    db.prepare(`
+    await pool.query(
+        `
         UPDATE guilds
-        SET ${setClause}
-        WHERE guild_id = ?
-    `).run(...values);
+        SET ${assignments.join(', ')}
+        WHERE guild_id = $${values.length};
+        `,
+        values
+    );
 }
 
-// -----------------------------
-// User functions
-// -----------------------------
+// ==========================================
+// USER FUNCTIONS
+// ==========================================
 
-function createUser(userId, guildId) {
-    createGuild(guildId);
+async function createUser(
+    userId,
+    guildId
+) {
+    await createGuild(guildId);
 
-    const statement = db.prepare(`
-        INSERT OR IGNORE INTO users (
+    await pool.query(
+        `
+        INSERT INTO users (
             user_id,
             guild_id,
             correct_counts,
             fails
         )
-        VALUES (?, ?, 0, 0)
-    `);
-
-    statement.run(userId, guildId);
+        VALUES ($1, $2, 0, 0)
+        ON CONFLICT (user_id, guild_id)
+        DO NOTHING;
+        `,
+        [userId, guildId]
+    );
 }
 
-function getUser(userId, guildId) {
-    createUser(userId, guildId);
+async function getUser(
+    userId,
+    guildId
+) {
+    await createUser(
+        userId,
+        guildId
+    );
 
-    return db.prepare(`
-        SELECT *
+    const result = await pool.query(
+        `
+        SELECT
+            user_id,
+            guild_id,
+            correct_counts,
+            fails
         FROM users
-        WHERE user_id = ?
-        AND guild_id = ?
-    `).get(userId, guildId);
+        WHERE user_id = $1
+          AND guild_id = $2;
+        `,
+        [userId, guildId]
+    );
+
+    return result.rows[0];
 }
 
-function incrementCorrectCounts(userId, guildId) {
-    createUser(userId, guildId);
+async function incrementCorrectCounts(
+    userId,
+    guildId
+) {
+    await createUser(
+        userId,
+        guildId
+    );
 
-    db.prepare(`
+    await pool.query(
+        `
         UPDATE users
         SET correct_counts = correct_counts + 1
-        WHERE user_id = ?
-        AND guild_id = ?
-    `).run(userId, guildId);
+        WHERE user_id = $1
+          AND guild_id = $2;
+        `,
+        [userId, guildId]
+    );
 }
 
-function incrementFails(userId, guildId) {
-    createUser(userId, guildId);
+async function incrementFails(
+    userId,
+    guildId
+) {
+    await createUser(
+        userId,
+        guildId
+    );
 
-    db.prepare(`
+    await pool.query(
+        `
         UPDATE users
         SET fails = fails + 1
-        WHERE user_id = ?
-        AND guild_id = ?
-    `).run(userId, guildId);
+        WHERE user_id = $1
+          AND guild_id = $2;
+        `,
+        [userId, guildId]
+    );
 }
 
-// -----------------------------
-// Leaderboard functions
-// -----------------------------
+// ==========================================
+// LEADERBOARDS
+// ==========================================
 
-function getCorrectLeaderboard(guildId, limit = 5) {
-    return db.prepare(`
-        SELECT user_id, correct_counts, fails
+async function getCorrectLeaderboard(
+    guildId,
+    limit = 5
+) {
+    const result = await pool.query(
+        `
+        SELECT
+            user_id,
+            correct_counts,
+            fails
         FROM users
-        WHERE guild_id = ?
+        WHERE guild_id = $1
         ORDER BY correct_counts DESC
-        LIMIT ?
-    `).all(guildId, limit);
+        LIMIT $2;
+        `,
+        [guildId, limit]
+    );
+
+    return result.rows;
 }
 
-function getFailsLeaderboard(guildId, limit = 5) {
-    return db.prepare(`
-        SELECT user_id, correct_counts, fails
+async function getFailsLeaderboard(
+    guildId,
+    limit = 5
+) {
+    const result = await pool.query(
+        `
+        SELECT
+            user_id,
+            correct_counts,
+            fails
         FROM users
-        WHERE guild_id = ?
+        WHERE guild_id = $1
         ORDER BY fails DESC
-        LIMIT ?
-    `).all(guildId, limit);
+        LIMIT $2;
+        `,
+        [guildId, limit]
+    );
+
+    return result.rows;
 }
 
-// -----------------------------
-// Close database gracefully
-// -----------------------------
+// ==========================================
+// CLOSE DATABASE
+// ==========================================
 
-function closeDatabase() {
-    db.close();
+async function closeDatabase() {
+    await pool.end();
+
+    console.log(
+        '✅ PostgreSQL connection pool closed.'
+    );
 }
+
+// ==========================================
+// EXPORTS
+// ==========================================
 
 module.exports = {
-    db,
+    pool,
+    testDatabaseConnection,
+    initializeDatabase,
+
     createGuild,
     getGuild,
     updateGuild,
+
     createUser,
     getUser,
+
     incrementCorrectCounts,
     incrementFails,
+
     getCorrectLeaderboard,
     getFailsLeaderboard,
+
     closeDatabase
 };

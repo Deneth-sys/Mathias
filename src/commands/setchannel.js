@@ -14,23 +14,34 @@ async function execute(interaction) {
         )
     ) {
         return interaction.reply({
-            content: '❌ You need Administrator permission to use this command.',
+            content:
+                '❌ You need Administrator permission to use this command.',
             ephemeral: true
         });
     }
 
-    const channel = interaction.options.getChannel('channel');
+    const channel =
+        interaction.options.getChannel(
+            'channel'
+        );
 
-    if (channel.type !== ChannelType.GuildText) {
+    if (
+        channel.type !==
+        ChannelType.GuildText
+    ) {
         return interaction.reply({
-            content: '❌ Please select a text channel.',
+            content:
+                '❌ Please select a text channel.',
             ephemeral: true
         });
     }
 
-    updateGuild(interaction.guild.id, {
-        channel_id: channel.id
-    });
+    await updateGuild(
+        interaction.guild.id,
+        {
+            channel_id: channel.id
+        }
+    );
 
     await interaction.reply({
         content:

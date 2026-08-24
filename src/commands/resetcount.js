@@ -14,19 +14,24 @@ async function execute(interaction) {
         )
     ) {
         return interaction.reply({
-            content: '❌ You need Administrator permission to use this command.',
+            content:
+                '❌ You need Administrator permission to use this command.',
             ephemeral: true
         });
     }
 
-    const guildData = getGuild(
-        interaction.guild.id
-    );
+    const guildData =
+        await getGuild(
+            interaction.guild.id
+        );
 
-    updateGuild(interaction.guild.id, {
-        current_count: 0,
-        last_user_id: null
-    });
+    await updateGuild(
+        interaction.guild.id,
+        {
+            current_count: 0,
+            last_user_id: null
+        }
+    );
 
     await interaction.reply({
         content:

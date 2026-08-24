@@ -3,13 +3,15 @@ const {
 } = require('../database');
 
 async function execute(interaction) {
-    const guildData = getGuild(
-        interaction.guild.id
-    );
+    const guildData =
+        await getGuild(
+            interaction.guild.id
+        );
 
-    const channelText = guildData.channel_id
-        ? `<#${guildData.channel_id}>`
-        : 'Not configured';
+    const channelText =
+        guildData.channel_id
+            ? `<#${guildData.channel_id}>`
+            : 'Not configured';
 
     const nextNumber =
         guildData.current_count + 1;
@@ -17,43 +19,76 @@ async function execute(interaction) {
     await interaction.reply({
         embeds: [
             {
-                title: '📊 Counting Statistics',
+                title:
+                    '📊 Counting Statistics',
+
                 fields: [
                     {
-                        name: 'Current Count',
-                        value: `**${guildData.current_count}**`,
+                        name:
+                            'Current Count',
+
+                        value:
+                            `**${guildData.current_count}**`,
+
                         inline: true
                     },
+
                     {
-                        name: 'Next Number',
-                        value: `**${nextNumber}**`,
+                        name:
+                            'Next Number',
+
+                        value:
+                            `**${nextNumber}**`,
+
                         inline: true
                     },
+
                     {
-                        name: 'High Score',
-                        value: `**${guildData.high_score}**`,
+                        name:
+                            'High Score',
+
+                        value:
+                            `**${guildData.high_score}**`,
+
                         inline: true
                     },
+
                     {
-                        name: 'Counting Channel',
-                        value: channelText,
+                        name:
+                            'Counting Channel',
+
+                        value:
+                            channelText,
+
                         inline: true
                     },
+
                     {
-                        name: 'Roast Level',
-                        value: `**${guildData.roast_level}**`,
+                        name:
+                            'Roast Level',
+
+                        value:
+                            `**${guildData.roast_level}**`,
+
                         inline: true
                     },
+
                     {
-                        name: 'Last Counter',
-                        value: guildData.last_user_id
-                            ? `<@${guildData.last_user_id}>`
-                            : 'Nobody yet',
+                        name:
+                            'Last Counter',
+
+                        value:
+                            guildData.last_user_id
+                                ? `<@${guildData.last_user_id}>`
+                                : 'Nobody yet',
+
                         inline: true
                     }
                 ],
+
                 footer: {
-                    text: 'Counting Bot'
+                    text:
+                        'Counting Bot'
                 }
             }
         ]

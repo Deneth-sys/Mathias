@@ -13,23 +13,33 @@ async function execute(interaction) {
         )
     ) {
         return interaction.reply({
-            content: '❌ You need Administrator permission to use this command.',
+            content:
+                '❌ You need Administrator permission to use this command.',
             ephemeral: true
         });
     }
 
-    const level = interaction.options.getString(
-        'level'
+    const level =
+        interaction.options.getString(
+            'level'
+        );
+
+    await updateGuild(
+        interaction.guild.id,
+        {
+            roast_level: level
+        }
     );
 
-    updateGuild(interaction.guild.id, {
-        roast_level: level
-    });
-
     const descriptions = {
-        mild: '🙂 Mild — playful roasts',
-        savage: '🔥 Savage — much harsher',
-        unhinged: '💀 Unhinged — absolute chaos'
+        mild:
+            '🙂 Mild — playful roasts',
+
+        savage:
+            '🔥 Savage — much harsher',
+
+        unhinged:
+            '💀 Unhinged — absolute chaos'
     };
 
     await interaction.reply({
